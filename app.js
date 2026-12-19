@@ -90,6 +90,16 @@ function buildCard(habit) {
   el.style.setProperty('--c', habit.color);
   // Static markup only; user-provided text is set via textContent below.
   el.innerHTML = `
+    <button class="handle" type="button" aria-label="Reorder">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="5.5" cy="3.5" r="1.25"/>
+        <circle cx="10.5" cy="3.5" r="1.25"/>
+        <circle cx="5.5" cy="8" r="1.25"/>
+        <circle cx="10.5" cy="8" r="1.25"/>
+        <circle cx="5.5" cy="12.5" r="1.25"/>
+        <circle cx="10.5" cy="12.5" r="1.25"/>
+      </svg>
+    </button>
     <div class="ring">
       <svg viewBox="0 0 56 56" aria-hidden="true">
         <circle class="track" cx="28" cy="28" r="${RADIUS}"/>
@@ -106,6 +116,7 @@ function buildCard(habit) {
     <button class="minus" aria-label="Decrease">−</button>`;
   el.querySelector('.emoji').textContent = habit.emoji;
   el.querySelector('.name').textContent = habit.name;
+  el.dataset.id = habit.id;
 
   const week = el.querySelector('.week');
   for (let i = 6; i >= 0; i--) {
@@ -117,6 +128,7 @@ function buildCard(habit) {
 
   updateCard(el, habit);
   bindPress(el, habit);
+  bindDrag(el, habit);
   return el;
 }
 
@@ -171,7 +183,7 @@ function bindPress(el, habit) {
   };
 
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.minus')) return;
+    if (e.target.closest('.minus, .handle')) return;
     active = true;
     longFired = false;
     startX = e.clientX;
@@ -198,6 +210,116 @@ function bindPress(el, habit) {
   el.querySelector('.minus').addEventListener('click', (e) => {
     e.stopPropagation();
     bump(el, habit, -1);
+  });
+}
+
+// Drag handle reordering (pointer + keyboard).
+function moveHabit(fromIndex, toIndex) {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= state.habits.length) return;
+  const [item] = state.habits.splice(fromIndex, 1);
+  state.habits.splice(toIndex, 0, item);
+  save();
+}
+
+function animateSwap(list, draggedEl, mutateDom) {
+  const siblings = [...list.querySelectorAll('.card')].filter((c) => c !== draggedEl);
+  const before = new Map(siblings.map((c) => [c, c.getBoundingClientRect().top]));
+  mutateDom();
+  siblings.forEach((c) => {
+    const dy = before.get(c) - c.getBoundingClientRect().top;
+    if (!dy) return;
+    c.style.transition = 'none';
+    c.style.transform = `translateY(${dy}px)`;
+    c.getBoundingClientRect();
+    c.style.transition = 'transform .18s cubic-bezier(.2, .8, .2, 1)';
+    c.style.transform = '';
+  });
+}
+
+function bindDrag(el, habit) {
+  const handle = el.querySelector('.handle');
+  const list = $('#list');
+
+  handle.addEventListener('click', (e) => e.stopPropagation());
+  handle.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const from = state.habits.indexOf(habit);
+    const to = from + (e.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= state.habits.length) return;
+    moveHabit(from, to);
+    render();
+    list.querySelector(`.card[data-id="${habit.id}"] .handle`)?.focus();
+    haptic(10);
+  });
+
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    const startY = e.clientY;
+    const originOffsetTop = el.offsetTop;
+    let moved = false;
+
+    handle.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    haptic(12);
+
+    const applyTransform = (clientY) => {
+      const shift = (originOffsetTop + (clientY - startY)) - el.offsetTop;
+      el.style.transform = `translateY(${shift}px) scale(1.02)`;
+    };
+
+    const onMove = (ev) => {
+      applyTransform(ev.clientY);
+
+      const siblings = [...list.querySelectorAll('.card')].filter((c) => c !== el);
+      for (const sib of siblings) {
+        const rect = sib.getBoundingClientRect();
+        const mid = rect.top + rect.height / 2;
+        const elIndex = [...list.children].indexOf(el);
+        const sibIndex = [...list.children].indexOf(sib);
+        if (sibIndex > elIndex && ev.clientY > mid) {
+          animateSwap(list, el, () => list.insertBefore(el, sib.nextSibling));
+          moved = true;
+          haptic(8);
+          applyTransform(ev.clientY);
+          break;
+        }
+        if (sibIndex < elIndex && ev.clientY < mid) {
+          animateSwap(list, el, () => list.insertBefore(el, sib));
+          moved = true;
+          haptic(8);
+          applyTransform(ev.clientY);
+          break;
+        }
+      }
+    };
+
+    const onEnd = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onEnd);
+      handle.removeEventListener('pointercancel', onEnd);
+
+      el.classList.remove('dragging');
+      el.style.transform = '';
+      [...list.querySelectorAll('.card')].forEach((c) => {
+        c.style.transition = '';
+        c.style.transform = '';
+      });
+
+      if (moved) {
+        const order = [...list.querySelectorAll('.card')].map((c) => c.dataset.id);
+        state.habits.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+        save();
+        haptic(10);
+      }
+    };
+
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onEnd);
+    handle.addEventListener('pointercancel', onEnd);
   });
 }
 

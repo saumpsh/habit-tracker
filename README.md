@@ -5,6 +5,7 @@ Plain HTML/CSS/JS, no build step.
 - Tap a card: +1 (with haptics on Android)
 - `−` button: −1
 - Long-press a card: edit / delete (with Undo)
+- Drag the `⋮⋮` handle (or press ↑/↓ when focused): reorder habits
 - `+` button: add a habit
 - Data is saved in `localStorage`; the 7-dot row shows the last week; 🔥 = streak
 

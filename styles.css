@@ -56,17 +56,33 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
 .list { display: grid; gap: 12px; }
 .card {
   --c: var(--accent);
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 14px 14px 16px; border-radius: 20px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 14px 14px 8px; border-radius: 20px;
   background: var(--card); box-shadow: var(--shadow);
-  transition: transform .12s ease, background-color .3s;
+  transition: transform .12s ease, background-color .3s, box-shadow .18s ease;
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; /* no iOS long-press callout */
   touch-action: manipulation;
 }
 .card.pressed { transform: scale(.97); }
+.card.dragging {
+  position: relative;
+  z-index: 10;
+  transition: background-color .3s, box-shadow .18s ease;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+  cursor: grabbing;
+}
 .card.done { background: color-mix(in srgb, var(--c) 14%, var(--card)); }
 .card.celebrate .ring { animation: pulse .6s; }
+
+.handle {
+  width: 28px; height: 48px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 10px; color: var(--muted); opacity: .55;
+  cursor: grab; touch-action: none;
+}
+.handle:active, .card.dragging .handle { opacity: 1; cursor: grabbing; }
+.handle svg { width: 16px; height: 16px; fill: currentColor; }
 
 .ring { position: relative; width: 56px; height: 56px; flex: none; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
