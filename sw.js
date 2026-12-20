@@ -1,5 +1,5 @@
 // Bump this version whenever you change files, to force an update.
-const CACHE = 'habit-tap-v1';
+const CACHE = 'habit-tap-v2';
 const ASSETS = [
   './',
   'index.html',
