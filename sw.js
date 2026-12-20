@@ -1,10 +1,11 @@
 // Bump this version whenever you change files, to force an update.
-const CACHE = 'habit-tap-v2';
+const CACHE = 'habit-tap-v5';
 const ASSETS = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'vendor/Sortable.min.js',
   'manifest.json',
   'icons/icon-192.png',
   'icons/icon-512.png',

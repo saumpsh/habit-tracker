@@ -137,6 +137,7 @@ function updateCard(el, habit) {
   const done = c >= habit.goal;
   const s = streak(habit);
   el.querySelector('.bar').style.strokeDashoffset = CIRCUMFERENCE * (1 - Math.min(c / habit.goal, 1));
+  el.querySelector('.bar').style.opacity = c > 0 ? '' : '0'; // round caps draw a dot at 0%
   el.querySelector('.count').textContent = c;
   el.querySelector('.meta').textContent = `${c} / ${habit.goal}` + (s ? ` · 🔥 ${s} day${s > 1 ? 's' : ''}` : '');
   el.querySelector('.week i:last-child').classList.toggle('hit', done);
@@ -221,21 +222,6 @@ function moveHabit(fromIndex, toIndex) {
   save();
 }
 
-function animateSwap(list, draggedEl, mutateDom) {
-  const siblings = [...list.querySelectorAll('.card')].filter((c) => c !== draggedEl);
-  const before = new Map(siblings.map((c) => [c, c.getBoundingClientRect().top]));
-  mutateDom();
-  siblings.forEach((c) => {
-    const dy = before.get(c) - c.getBoundingClientRect().top;
-    if (!dy) return;
-    c.style.transition = 'none';
-    c.style.transform = `translateY(${dy}px)`;
-    c.getBoundingClientRect();
-    c.style.transition = 'transform .18s cubic-bezier(.2, .8, .2, 1)';
-    c.style.transform = '';
-  });
-}
-
 function bindDrag(el, habit) {
   const handle = el.querySelector('.handle');
   const list = $('#list');
@@ -252,74 +238,33 @@ function bindDrag(el, habit) {
     list.querySelector(`.card[data-id="${habit.id}"] .handle`)?.focus();
     haptic(10);
   });
+}
 
-  handle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.stopPropagation();
-    e.preventDefault();
-
-    const startY = e.clientY;
-    const originOffsetTop = el.offsetTop;
-    let moved = false;
-
-    handle.setPointerCapture(e.pointerId);
-    el.classList.add('dragging');
-    haptic(12);
-
-    const applyTransform = (clientY) => {
-      const shift = (originOffsetTop + (clientY - startY)) - el.offsetTop;
-      el.style.transform = `translateY(${shift}px) scale(1.02)`;
-    };
-
-    const onMove = (ev) => {
-      applyTransform(ev.clientY);
-
-      const siblings = [...list.querySelectorAll('.card')].filter((c) => c !== el);
-      for (const sib of siblings) {
-        const rect = sib.getBoundingClientRect();
-        const mid = rect.top + rect.height / 2;
-        const elIndex = [...list.children].indexOf(el);
-        const sibIndex = [...list.children].indexOf(sib);
-        if (sibIndex > elIndex && ev.clientY > mid) {
-          animateSwap(list, el, () => list.insertBefore(el, sib.nextSibling));
-          moved = true;
-          haptic(8);
-          applyTransform(ev.clientY);
-          break;
-        }
-        if (sibIndex < elIndex && ev.clientY < mid) {
-          animateSwap(list, el, () => list.insertBefore(el, sib));
-          moved = true;
-          haptic(8);
-          applyTransform(ev.clientY);
-          break;
-        }
-      }
-    };
-
-    const onEnd = () => {
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onEnd);
-      handle.removeEventListener('pointercancel', onEnd);
-
-      el.classList.remove('dragging');
-      el.style.transform = '';
-      [...list.querySelectorAll('.card')].forEach((c) => {
-        c.style.transition = '';
-        c.style.transform = '';
-      });
-
-      if (moved) {
-        const order = [...list.querySelectorAll('.card')].map((c) => c.dataset.id);
-        state.habits.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-        save();
-        haptic(10);
-      }
-    };
-
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onEnd);
-    handle.addEventListener('pointercancel', onEnd);
+// Pointer/touch drag reordering is delegated to SortableJS (vendor/Sortable.min.js).
+// It is created once on the list container; render() only replaces children.
+function initSortable() {
+  if (typeof Sortable === 'undefined') return; // keyboard reorder still works
+  Sortable.create($('#list'), {
+    handle: '.handle',
+    draggable: '.card',
+    animation: 180,
+    easing: 'cubic-bezier(.2, .8, .2, 1)',
+    forceFallback: true,      // consistent touch behaviour (no native HTML5 DnD)
+    fallbackTolerance: 3,     // px before a press becomes a drag
+    scroll: true,
+    bubbleScroll: true,
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    dragClass: 'sortable-drag',
+    onStart: () => haptic(12),
+    onChange: () => haptic(8),
+    onEnd: (evt) => {
+      const from = evt.oldDraggableIndex;
+      const to = evt.newDraggableIndex;
+      if (from === undefined || to === undefined || from === to) return;
+      moveHabit(from, to); // DOM is already reordered by Sortable
+      haptic(10);
+    },
   });
 }
 
@@ -433,6 +378,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 setInterval(refreshIfNewDay, 60_000);
 
 // ---------- Boot ----------
+initSortable();
 render();
 
 if ('serviceWorker' in navigator) {
